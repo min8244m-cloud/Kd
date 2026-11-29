@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pro Web Video Studio (FFmpeg Engine)</title>
+  <script src="https://unpkg.com/@ffmpeg/ffmpeg@0.11.6/dist/ffmpeg.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --card: #1e293b;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: #334155;
+      --success: #10b981;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+      padding: 20px;
+    }
+    .container {
+      width: 100%;
+      max-width: 800px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.5);
+    }
+    h1 { margin: 0 0 6px; font-size: 1.45rem; }
+    p.sub { margin: 0 0 20px; color: var(--muted); font-size: 0.9rem; }
+    
+    .upload-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .upload-box {
+      border: 2px dashed var(--border);
+      border-radius: 12px;
+      padding: 16px 12px;
+      text-align: center;
+      cursor: pointer;
+      transition: 0.2s;
+      font-size: 0.85rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 6px;
+    }
+    .upload-box:hover { border-color: var(--accent); background: rgba(59, 130, 246, 0.08); }
+    .upload-box.active { border-color: var(--success); background: rgba(16, 185, 129, 0.08); }
+    .upload-box strong { color: var(--text); font-size: 0.9rem; }
+    .upload-box span { color: var(--muted); word-break: break-all; }
+
+    video {
+      width: 100%;
+      max-height: 380px;
+      border-radius: 10px;
+      background: #000;
+      margin-bottom: 18px;
+      display: none;
+    }
+
+    .section-title {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: #60a5fa;
+      margin: 16px 0 10px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 6px;
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+    .control-group { display: flex; flex-direction: column; gap: 6px; }
+    label { font-size: 0.82rem; color: var(--muted); }
+    input, select {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px;
+      border-radius: 8px;
+      font-size: 0.92rem;
+    }
+
+    .font-note {
+      font-size: 0.78rem;
+      color: #fbbf24;
+      margin-top: -8px;
+      margin-bottom: 14px;
+    }
+
+    button {
+      width: 100%;
+      padding: 13px;
+      background: var(--accent);
+      color: white;
+      border: none;
+      border-radius: 10px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.2s;
+      margin-top: 8px;
+    }
+    button:hover:not(:disabled) { background: var(--accent-hover); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .status-box {
+      margin-top: 16px;
+      padding: 12px;
+      background: var(--bg);
+      border-radius: 8px;
+      font-size: 0.85rem;
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+    .progress-bar {
+      width: 100%;
+      height: 6px;
+      background: var(--border);
+      border-radius: 4px;
+      margin-top: 8px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.2s;
+    }
+    .download-btn {
+      display: none;
+      margin-top: 14px;
+      background: var(--success);
+      text-align: center;
+      text-decoration: none;
+      color: white;
+      padding: 13px;
+      border-radius: 10px;
+      font-weight: 600;
+    }
+    @media (max-width: 600px) {
+      .upload-grid, .controls { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <h1>Pro Web Video Studio</h1>
+  <p class="sub">libavcodec (FFmpeg) နည်းပညာသုံး ဗီဒီယို၊ အသံ နှင့် စာတန်းထိုး ပေါင်းစပ်ဖန်တီးရေးစနစ်</p>
+
+  <!-- ဖိုင်များ ရွေးချယ်ရန် -->
+  <div class="upload-grid">
+    <div class="upload-box" id="videoBox" onclick="document.getElementById('videoInput').click()">
+      <strong>၁. ဗီဒီယိုဖိုင် (မဖြစ်မနေ)</strong>
+      <span id="videoLabel">MP4 / MOV / WebM ရွေးပါ</span>
+      <input type="file" id="videoInput" accept="video/*" style="display:none" />
+    </div>
+
+    <div class="upload-box" id="audioBox" onclick="document.getElementById('audioInput').click()">
+      <strong>၂. အသံဖိုင် (Optional)</strong>
+      <span id="audioLabel">MP3 / WAV ထပ်ပေါင်းရန်</span>
+      <input type="file" id="audioInput" accept="audio/*" style="display:none" />
+    </div>
+
+    <div class="upload-box" id="srtBox" onclick="document.getElementById('srtInput').click()">
+      <strong>၃. စာတန်းထိုး (Optional)</strong>
+      <span id="srtLabel">.SRT ဖိုင် ထည့်သွင်းရန်</span>
+      <input type="file" id="srtInput" accept=".srt" style="display:none" />
+    </div>
+  </div>
+
+  <video id="previewVideo" controls></video>
+
+  <!-- အခြေခံ ဖြတ်တောက်မှုနှင့် အမြန်နှုန်း -->
+  <div class="section-title">ဗီဒီယို အချိန် နှင့် အမြန်နှုန်း (Trim & Speed)</div>
+  <div class="controls">
+    <div class="control-group">
+      <label>စတင်မည့် စက္ကန့် (Start Time - sec)</label>
+      <input type="number" id="startTime" value="0" min="0" step="0.5" />
+    </div>
+    <div class="control-group">
+      <label>ကြာချိန် (Duration - sec / 0 = အဆုံးထိ)</label>
+      <input type="number" id="duration" value="0" min="0" step="0.5" />
+    </div>
+    <div class="control-group">
+      <label>ဗီဒီယို အရွယ်အစား (Resolution)</label>
+      <select id="resolution">
+        <option value="original">မူရင်းအတိုင်း (Original)</option>
+        <option value="1280:720">720p HD (16:9 YouTube)</option>
+        <option value="720:1280">720x1280 (9:16 TikTok / Reels)</option>
+        <option value="854:480">480p SD (ဖိုင်ဆိုဒ်သေး)</option>
+      </select>
+    </div>
+    <div class="control-group">
+      <label>အမြန်နှုန်း (Playback Speed)</label>
+      <select id="speed">
+        <option value="1.0">1.0x (ပုံမှန်)</option>
+        <option value="0.75">0.75x (အနှေး)</option>
+        <option value="1.25">1.25x (အမြန်)</option>
+        <option value="1.5">1.5x (အမြန်)</option>
+        <option value="2.0">2.0x (၂ ဆ အမြန်)</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- Filter နှင့် Audio Mixing -->
+  <div class="section-title">အရောင် Filter နှင့် အသံပိုင်းဆိုင်ရာ (Effects & Audio)</div>
+  <div class="controls">
+    <div class="control-group">
+      <label>ဗီဒီယို Filter (Effect)</label>
+      <select id="filterEffect">
+        <option value="none">ပုံမှန် (None)</option>
+        <option value="hue=s=0">အဖြူအမည်း (Grayscale)</option>
+        <option value="eq=contrast=1.25:saturation=1.35">အရောင်တောက်ပ (Vivid)</option>
+        <option value="hflip">ဘယ်/ညာ ပြောင်းပြန် (Mirror)</option>
+      </select>
+    </div>
+    <div class="control-group">
+      <label>အသံဖိုင် ပေါင်းစပ်ပုံ (Audio Mode)</label>
+      <select id="audioMode">
+        <option value="keep">မူရင်း ဗီဒီယိုအသံသာ သုံးမည်</option>
+        <option value="replace">အသံဖိုင်အသစ် (MP3) ဖြင့် အစားထိုးမည်</option>
+        <option value="mix">မူရင်းအသံ + အသံဖိုင်အသစ် ရောမည်</option>
+        <option value="mute">အသံအားလုံး ပိတ်မည် (Mute)</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- စာတန်းထိုး ဆက်တင် -->
+  <div class="section-title">စာတန်းထိုး ဒီဇိုင်း (SRT Subtitle Style)</div>
+  <div class="controls">
+    <div class="control-group">
+      <label>စာလုံးအရွယ်အစား (Font Size)</label>
+      <input type="number" id="subSize" value="22" min="12" max="48" />
+    </div>
+    <div class="control-group">
+      <label>စာလုံးအရောင် (Font Color)</label>
+      <select id="subColor">
+        <option value="&H00FFFFFF">အဖြူရောင် (White)</option>
+        <option value="&H0000FFFF">အဝါရောင် (Yellow)</option>
+        <option value="&H0000FF00">အစိမ်းရောင် (Green)</option>
+      </select>
+    </div>
+  </div>
+  <div class="font-note">* မြန်မာစာတန်းထိုး (.srt) သုံးပါက စနစ်မှ Unicode Font ကို အလိုအလျောက် ဒေါင်းလုဒ်ဆွဲ၍ ထည့်သွင်းပေးပါမည်။</div>
+
+  <button id="processBtn" disabled>ဗီဒီယို ထုတ်ယူမည် (Render MP4)</button>
+
+  <div class="status-box">
+    <div id="statusText">FFmpeg Engine ကို စတင်ပြင်ဆင်နေပါသည်...</div>
+    <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+  </div>
+
+  <a id="downloadLink" class="download-btn" download="studio_output.mp4">ပြုပြင်ပြီး ဗီဒီယိုကို Download လုပ်ရန်</a>
+</div>
+
+<script>
+  const { createFFmpeg, fetchFile } = FFmpeg;
+  const ffmpeg = createFFmpeg({
+    log: true,
+    corePath: 'https://unpkg.com/@ffmpeg/core-st@0.11.1/dist/ffmpeg-core.js',
+    mainName: 'main'
+  });
+
+  const videoInput = document.getElementById('videoInput');
+  const audioInput = document.getElementById('audioInput');
+  const srtInput = document.getElementById('srtInput');
+  const previewVideo = document.getElementById('previewVideo');
+  const processBtn = document.getElementById('processBtn');
+  const statusText = document.getElementById('statusText');
+  const progressFill = document.getElementById('progressFill');
+  const downloadLink = document.getElementById('downloadLink');
+
+  let videoFile = null;
+  let audioFile = null;
+  let srtFile = null;
+  let engineReady = false;
+  let fontLoaded = false;
+
+  // FFmpeg Engine စတင် Load လုပ်ခြင်း
+  (async () => {
+    try {
+      await ffmpeg.load();
+      engineReady = true;
+      statusText.innerText = "FFmpeg Engine အဆင်သင့်ဖြစ်ပါပြီ။ ဗီဒီယိုဖိုင် ရွေးချယ်ပါ။";
+      if (videoFile) processBtn.disabled = false;
+    } catch (err) {
+      statusText.innerText = "Engine Load မအောင်မြင်ပါ (Localhost သို့မဟုတ် HTTPS Hosting ဖြင့် ဖွင့်ပါ)။";
+      console.error(err);
+    }
+  })();
+
+  ffmpeg.setProgress(({ ratio }) => {
+    if (ratio >= 0 && ratio <= 1) {
+      const percent = Math.round(ratio * 100);
+      progressFill.style.width = percent + '%';
+      statusText.innerText = `ဗီဒီယို ပြုပြင်နေပါသည်... ${percent}%`;
+    }
+  });
+
+  videoInput.addEventListener('change', (e) => {
+    if (!e.target.files[0]) return;
+    videoFile = e.target.files[0];
+    document.getElementById('videoLabel').innerText = videoFile.name;
+    document.getElementById('videoBox').classList.add('active');
+    previewVideo.src = URL.createObjectURL(videoFile);
+    previewVideo.style.display = 'block';
+    downloadLink.style.display = 'none';
+    if (engineReady) processBtn.disabled = false;
+  });
+
+  audioInput.addEventListener('change', (e) => {
+    if (!e.target.files[0]) return;
+    audioFile = e.target.files[0];
+    document.getElementById('audioLabel').innerText = audioFile.name;
+    document.getElementById('audioBox').classList.add('active');
+    document.getElementById('audioMode').value = 'replace';
+  });
+
+  srtInput.addEventListener('change', (e) => {
+    if (!e.target.files[0]) return;
+    srtFile = e.target.files[0];
+    document.getElementById('srtLabel').innerText = srtFile.name;
+    document.getElementById('srtBox').classList.add('active');
+  });
+
+  // မြန်မာ/အင်္ဂလိပ် စာတန်းထိုးအတွက် Font ဖိုင်ကို Memory ထဲသို့ ထည့်သွင်းခြင်း
+  async function ensureFontLoaded() {
+    if (fontLoaded) return;
+    statusText.innerText = "စာတန်းထိုး Font ကို ပြင်ဆင်နေပါသည်...";
+    const fontUrl = 'https://cdn.jsdelivr.net/gh/googlefonts/noto-fonts@main/hinted/ttf/NotoSansMyanmar/NotoSansMyanmar-Regular.ttf';
+    const res = await fetch(fontUrl);
+    const buf = await res.arrayBuffer();
+    ffmpeg.FS('writeFile', 'NotoSansMyanmar.ttf', new Uint8Array(buf));
+    fontLoaded = true;
+  }
+
+  processBtn.addEventListener('click', async () => {
+    if (!videoFile || !engineReady) return;
+
+    processBtn.disabled = true;
+    downloadLink.style.display = 'none';
+    progressFill.style.width = '5%';
+    statusText.innerText = "ဖိုင်များကို ပြင်ဆင်နေပါသည်...";
+
+    const inVid = 'input.mp4';
+    const inAud = 'input_audio.mp3';
+    const inSrt = 'subs.srt';
+    const outVid = 'output.mp4';
+
+    try {
+      ffmpeg.FS('writeFile', inVid, await fetchFile(videoFile));
+
+      const start = parseFloat(document.getElementById('startTime').value) || 0;
+      const dur = parseFloat(document.getElementById('duration').value) || 0;
+      const res = document.getElementById('resolution').value;
+      const speed = parseFloat(document.getElementById('speed').value) || 1.0;
+      const effect = document.getElementById('filterEffect').value;
+      const audioMode = document.getElementById('audioMode').value;
+
+      const args = [];
+      if (start > 0) args.push('-ss', String(start));
+      args.push('-i', inVid);
+
+      const hasExtraAudio = (audioFile && (audioMode === 'replace' || audioMode === 'mix'));
+      if (hasExtraAudio) {
+        ffmpeg.FS('writeFile', inAud, await fetchFile(audioFile));
+        args.push('-i', inAud);
+      }
+
+      if (dur > 0) args.push('-t', String(dur));
+
+      // Video Filter Chain တည်ဆောက်ခြင်း
+      let vf = [];
+      if (speed !== 1.0) {
+        vf.push(`setpts=${(1 / speed).toFixed(4)}*PTS`);
+      }
+      if (res !== 'original') {
+        vf.push(`scale=${res}:force_original_aspect_ratio=decrease,pad=${res}:(ow-iw)/2:(oh-ih)/2`);
+      }
+      if (effect !== 'none') {
+        vf.push(effect);
+      }
+      if (srtFile) {
+        await ensureFontLoaded();
+        ffmpeg.FS('writeFile', inSrt, await fetchFile(srtFile));
+        const subSize = document.getElementById('subSize').value || '22';
+        const subColor = document.getElementById('subColor').value || '&H00FFFFFF';
+        vf.push(`subtitles=${inSrt}:fontsdir=/:force_style='FontName=Noto Sans Myanmar,FontSize=${subSize},PrimaryColour=${subColor},Outline=1'`);
+      }
+
+      // Filter Complex / Mapping
+      if (audioMode === 'mute') {
+        if (vf.length > 0) args.push('-vf', vf.join(','));
+        args.push('-an');
+      } else if (hasExtraAudio && audioMode === 'replace') {
+        if (vf.length > 0) args.push('-vf', vf.join(','));
+        args.push('-map', '0:v:0', '-map', '1:a:0', '-shortest');
+      } else if (hasExtraAudio && audioMode === 'mix') {
+        const vFilter = vf.length > 0 ? `[0:v]${vf.join(',')}[v];` : '';
+        const vMap = vf.length > 0 ? '[v]' : '0:v:0';
+        const aFilter = `[0:a]atempo=${speed}[a0];[a0][1:a]amix=inputs=2:duration=shortest[a]`;
+        args.push('-filter_complex', vFilter + aFilter, '-map', vMap, '-map', '[a]');
+      } else {
+        // မူရင်းအသံသာ သုံးမည်
+        if (vf.length > 0) args.push('-vf', vf.join(','));
+        if (speed !== 1.0) args.push('-af', `atempo=${speed}`);
+      }
+
+      args.push('-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '26', '-c:a', 'aac', outVid);
+
+      statusText.innerText = "FFmpeg Encoding စတင်နေပါပြီ...";
+      await ffmpeg.run(...args);
+
+      const data = ffmpeg.FS('readFile', outVid);
+      const videoBlob = new Blob([data.buffer], { type: 'video/mp4' });
+      const videoUrl = URL.createObjectURL(videoBlob);
+
+      previewVideo.src = videoUrl;
+      downloadLink.href = videoUrl;
+      downloadLink.style.display = 'block';
+      progressFill.style.width = '100%';
+      statusText.innerText = "ဗီဒီယို ထုတ်ယူခြင်း အောင်မြင်ပါသည်။";
+
+      // Cleanup Memory
+      try { ffmpeg.FS('unlink', inVid); } catch(e){}
+      try { ffmpeg.FS('unlink', outVid); } catch(e){}
+      try { if (hasExtraAudio) ffmpeg.FS('unlink', inAud); } catch(e){}
+      try { if (srtFile) ffmpeg.FS('unlink', inSrt); } catch(e){}
+
+    } catch (err) {
+      statusText.innerText = "အမှားအယွင်း ဖြစ်ပေါ်ပါသည် (ဖိုင်အမျိုးအစား သို့မဟုတ် အသံလမ်းကြောင်း စစ်ဆေးပါ)။";
+      console.error(err);
+    } finally {
+      processBtn.disabled = false;
+    }
+  });
+</script>
+
+</body>
+</html>
